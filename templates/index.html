@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BLTM Steganography</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+</head>
+
+<body>
+  <div class="container">
+    <h1>BLTM Steganography</h1>
+
+    <div class="tabs">
+      <button class="tab-button active" onclick="switchTab('embed')">Embed Message</button>
+      <button class="tab-button" onclick="switchTab('extract')">Extract Message</button>
+    </div>
+
+    <!-- EMBED SECTION -->
+    <div id="embed-tab" class="tab-content" style="display: block;">
+      <h2>Securely Embed Data</h2>
+
+      <div id="embed-alert" class="alert"></div>
+
+      <form id="embed-form">
+        <div class="form-group">
+          <label>Encryption Matrix</label>
+          <div class="radio-group">
+            <label class="radio-card">
+              <input type="radio" name="matrix_size" value="3" checked>
+              <span class="radio-card-content">A3×3 (High Quality)</span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="matrix_size" value="4">
+              <span class="radio-card-content">A4×4 (High Capacity)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Cover Image</label>
+          <div class="drop-zone" id="embed-drop-zone">
+            <input type="file" name="cover_image" id="cover_image" accept="image/*" required>
+            <div class="drop-zone-text">
+              <p>Drag & Drop image here or click to browse</p>
+              <p style="font-size: 0.8em; opacity: 0.7;">Supports PNG, JPG</p>
+            </div>
+            <img id="embed-preview" class="preview-image">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Secret Message</label>
+          <textarea name="secret_text" rows="4" placeholder="Type your secret message here..." required></textarea>
+        </div>
+
+        <button type="submit" id="embed-btn">
+          <span class="btn-text">Encrypt & Embed</span>
+          <div class="spinner"></div>
+        </button>
+      </form>
+
+      <div id="embed-result" class="result-card" style="display: none;">
+        <h3>Stego Image Generated</h3>
+        <img id="result-image" class="preview-image" style="display: block; margin-bottom: 1rem;">
+        <a id="download-link" href="#" download="stego.png"
+          style="display: block; text-align: center; color: var(--accent-color); margin-bottom: 1rem;">Download
+          Image</a>
+
+        <h3>Performance Metrics</h3>
+        <div class="metrics-grid">
+          <div class="metric-item">
+            <span class="metric-value" id="metric-psnr">-</span>
+            <span class="metric-label">PSNR (dB)</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-value" id="metric-ssim">-</span>
+            <span class="metric-label">SSIM</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-value" id="metric-capacity">-</span>
+            <span class="metric-label">Capacity (bits)</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-value" id="metric-bpp">-</span>
+            <span class="metric-label">Bits/Pixel</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EXTRACT SECTION -->
+    <div id="extract-tab" class="tab-content">
+      <h2>Extract Hidden Data</h2>
+
+      <div id="extract-alert" class="alert"></div>
+
+      <form id="extract-form">
+        <div class="form-group">
+          <label>Decryption Matrix</label>
+          <div class="radio-group">
+            <label class="radio-card">
+              <input type="radio" name="matrix_size_extract" value="3" checked>
+              <span class="radio-card-content">A3×3</span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="matrix_size_extract" value="4">
+              <span class="radio-card-content">A4×4</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Stego Image</label>
+          <div class="drop-zone" id="extract-drop-zone">
+            <input type="file" name="stego_image" id="stego_image" accept="image/*" required>
+            <div class="drop-zone-text">
+              <p>Drag & Drop stego image here</p>
+            </div>
+            <img id="extract-preview" class="preview-image">
+          </div>
+        </div>
+
+        <button type="submit" id="extract-btn">
+          <span class="btn-text">Decrypt & Extract</span>
+          <div class="spinner"></div>
+        </button>
+      </form>
+
+      <div id="extract-result" class="result-card" style="display: none;">
+        <h3>Decrypted Message</h3>
+        <div
+          style="background: var(--bg-color); padding: 1rem; border-radius: 0.5rem; border: 1px solid var(--border-color);">
+          <p id="decrypted-text" style="white-space: pre-wrap; word-break: break-word;"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Tab Switching
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
+      document.querySelectorAll('.tab-button').forEach(el => el.classList.remove('active'));
+
+      document.getElementById(tabName + '-tab').style.display = 'block';
+      event.currentTarget.classList.add('active');
+    }
+
+    // File Preview Logic
+    function setupPreview(inputId, imgId, dropZoneId) {
+      const input = document.getElementById(inputId);
+      const img = document.getElementById(imgId);
+      const dropZone = document.getElementById(dropZoneId);
+      const text = dropZone.querySelector('.drop-zone-text');
+
+      input.addEventListener('change', function () {
+        if (this.files && this.files[0]) {
+          const reader = new FileReader();
+          reader.onload = function (e) {
+            img.src = e.target.result;
+            img.style.display = 'block';
+            text.style.display = 'none';
+          }
+          reader.readAsDataURL(this.files[0]);
+        }
+      });
+
+      // Drag effects
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+      });
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('dragover');
+      });
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        input.files = e.dataTransfer.files;
+        input.dispatchEvent(new Event('change'));
+      });
+    }
+
+    setupPreview('cover_image', 'embed-preview', 'embed-drop-zone');
+    setupPreview('stego_image', 'extract-preview', 'extract-drop-zone');
+
+    // AJAX Form Handling
+    async function handleForm(formId, url, btnId, alertId, resultId, onSuccess) {
+      const form = document.getElementById(formId);
+      const btn = document.getElementById(btnId);
+      const alert = document.getElementById(alertId);
+      const result = document.getElementById(resultId);
+      const spinner = btn.querySelector('.spinner');
+      const btnText = btn.querySelector('.btn-text');
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        // UI Loading State
+        btn.disabled = true;
+        spinner.style.display = 'block';
+        btnText.style.opacity = '0';
+        alert.style.display = 'none';
+        result.style.display = 'none';
+
+        try {
+          const formData = new FormData(form);
+          const response = await fetch(url, {
+            method: 'POST',
+            body: formData,
+            headers: {
+              'Accept': 'application/json'
+            }
+          });
+
+          const data = await response.json();
+
+          if (!response.ok) {
+            throw new Error(data.error || 'An error occurred');
+          }
+
+          // Success
+          onSuccess(data);
+          result.style.display = 'block';
+
+          // Scroll to result
+          result.scrollIntoView({ behavior: 'smooth' });
+
+        } catch (err) {
+          alert.textContent = err.message;
+          alert.className = 'alert error';
+          alert.style.display = 'block';
+        } finally {
+          btn.disabled = false;
+          spinner.style.display = 'none';
+          btnText.style.opacity = '1';
+        }
+      });
+    }
+
+    // Embed Handler
+    handleForm('embed-form', '/embed', 'embed-btn', 'embed-alert', 'embed-result', (data) => {
+      document.getElementById('result-image').src = data.stego_image_url;
+      document.getElementById('download-link').href = data.stego_image_url;
+
+      document.getElementById('metric-psnr').textContent = data.metrics.PSNR.toFixed(2);
+      document.getElementById('metric-ssim').textContent = data.metrics.SSIM.toFixed(4);
+      document.getElementById('metric-capacity').textContent = data.capacity_bits;
+      document.getElementById('metric-bpp').textContent = data.bits_per_pixel.toFixed(4);
+    });
+
+    // Extract Handler
+    handleForm('extract-form', '/extract', 'extract-btn', 'extract-alert', 'extract-result', (data) => {
+      document.getElementById('decrypted-text').textContent = data.extracted_message;
+    });
+
+  </script>
+</body>
+
+</html>
